@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Popis Osnovnih Sredstava | Uprava za trezor - Vranje</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- SheetJS za rad sa .xlsx / .csv fajlovima -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  
+  <!-- HTML5 QRCode za skeniranje bar-kodova kamerom -->
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Prilagođavanje video kontejnera kamere */
+    #reader {
+      width: 100% !important;
+      border: none !important;
+      border-radius: 0.75rem;
+      overflow: hidden;
+    }
+    #reader video {
+      border-radius: 0.75rem;
+      object-fit: cover;
+    }
+    /* Glatki prelazi za modal i notifikacije */
+    .fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Sakrivanje scrollbar-a na filterima na mobilnom */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- Zaglavlje -->
+  <header class="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white shadow-lg sticky top-0 z-30">
+    <div class="max-w-5xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center shrink-0">
+          <svg class="w-6 h-6 text-blue-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7v4a1 1 0 001 1h3m10-5h3a1 1 0 011 1v4m-4 10h3a1 1 0 001-1v-4M7 21H4a1 1 0 01-1-1v-4m4-7v8m4-8v8m4-8v8" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-base font-bold tracking-tight truncate">Popis osnovnih sredstava</h1>
+          <p class="text-[11px] sm:text-xs text-blue-200/90 truncate">Uprava za trezor · Filijala Vranje</p>
+        </div>
+      </div>
+      
+      <!-- Brzi izvoz u headeru kada je fajl učitan -->
+      <button id="btnHeaderExport" onclick="exportToExcel()" class="hidden shrink-0 items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs sm:text-sm font-semibold px-3 py-2 rounded-xl shadow transition cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2" />
+        </svg>
+        <span>Izvezi</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Glavni sadržaj -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-4 space-y-4">
+
+    <!-- Toast notifikacija -->
+    <div id="toastContainer" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none space-y-2"></div>
+
+    <!-- SEKCIJA 1: Učitavanje fajla (vidljivo kad nema podataka ili kao kompaktni bar kad ima) -->
+    <section id="uploadSection" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 text-center fade-in">
+      <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center">
+        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+      </div>
+      <h2 class="text-lg font-bold text-slate-900">Učitajte tabelu popisa (.xlsx ili .csv)</h2>
+      <p class="text-sm text-slate-500 mt-1 max-w-md mx-auto">
+        Izaberite fajl (npr. <span class="font-medium text-slate-700">008 VRANJE_stanje na 31.12.2026_1.xlsx</span>). Program automatski prepoznaje sve listove i zaglavlje tabele.
+      </p>
+
+      <label class="mt-5 inline-flex items-center justify-center gap-2 bg-blue-900 hover:bg-blue-800 active:scale-95 text-white font-semibold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-md cursor-pointer transition w-full sm:w-auto">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span>Izaberi Excel / CSV fajl</span>
+        <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleFileUpload(event)" />
+      </label>
+      <p id="uploadError" class="text-xs text-red-600 font-medium mt-3 hidden"></p>
+    </section>
+
+    <!-- Kompaktni info bar kada je tabela učitana + Statistika -->
+    <section id="dashboardSection" class="hidden space-y-4 fade-in">
+      
+      <!-- Fajl i dugme za reset / izvoz -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span>
+            <p class="text-xs sm:text-sm font-semibold text-slate-800 truncate" id="loadedFileName">tabela.xlsx</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openResetModal()" class="text-xs font-semibold text-red-600 hover:text-red-700 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg transition cursor-pointer">
+              Novi popis / Obriši
+            </button>
+          </div>
+        </div>
+
+        <!-- Statistika kartice -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+            <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider">Ukupno stavki</p>
+            <p id="statTotal" class="text-xl font-extrabold text-slate-900 mt-0.5">0</p>
+          </div>
+          <div class="bg-emerald-50 border border-emerald-200/80 rounded-xl p-3">
+            <p class="text-[11px] font-medium text-emerald-700 uppercase tracking-wider">Potvrđeno</p>
+            <p id="statConfirmed" class="text-xl font-extrabold text-emerald-700 mt-0.5">0</p>
+          </div>
+          <div class="bg-amber-50 border border-amber-200/80 rounded-xl p-3">
+            <p class="text-[11px] font-medium text-amber-700 uppercase tracking-wider">Izmenjeno</p>
+            <p id="statModified" class="text-xl font-extrabold text-amber-700 mt-0.5">0</p>
+          </div>
+          <div class="bg-blue-50 border border-blue-200/80 rounded-xl p-3">
+            <p class="text-[11px] font-medium text-blue-700 uppercase tracking-wider">Preostalo</p>
+            <p id="statRemaining" class="text-xl font-extrabold text-blue-900 mt-0.5">0</p>
+          </div>
+        </div>
+
+        <!-- Progress bar -->
+        <div>
+          <div class="flex justify-between text-xs font-medium text-slate-600 mb-1">
+            <span>Napredak popisa</span>
+            <span id="statPercent">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+            <div id="progressBar" class="h-full bg-gradient-to-r from-emerald-500 to-emerald-600 transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SEKCIJA 2: Skeniranje kamerom i ručna pretraga -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+        <!-- Veliko dugme za kameru -->
+        <button id="btnScanCamera" onclick="startCameraScanner()" class="w-full flex items-center justify-center gap-3 bg-blue-900 hover:bg-blue-800 active:scale-[0.99] text-white font-bold text-base py-4 px-5 rounded-2xl shadow-md transition cursor-pointer">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>Skeniraj bar-kod kamerom</span>
+        </button>
+
+        <!-- Ručni unos ili Bluetooth/USB skener -->
+        <form onsubmit="handleManualSearch(event)" class="flex gap-2">
+          <div class="relative flex-1">
+            <input id="manualBarcodeInput" type="text" inputmode="text" placeholder="Unesite bar-kod ili inv. broj (npr. 007152)..." class="w-full bg-slate-50 border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 rounded-xl pl-4 pr-10 py-3 text-sm sm:text-base outline-none transition" />
+            <button type="button" onclick="clearSearchInput()" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer" title="Obriši unos">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+          <button type="submit" class="bg-slate-800 hover:bg-slate-700 active:scale-95 text-white font-semibold px-5 py-3 rounded-xl text-sm sm:text-base shadow-sm transition cursor-pointer shrink-0">
+            Pronađi
+          </button>
+        </form>
+      </div>
+
+      <!-- SEKCIJA 3: Prikaz pronađenog sredstva -->
+      <div id="resultContainer" class="hidden fade-in"></div>
+
+      <!-- Dugme za izvoz (veliko, na dohvat ruke) -->
+      <button onclick="exportToExcel()" class="w-full flex items-center justify-center gap-2.5 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-bold text-sm sm:text-base py-3.5 px-5 rounded-2xl shadow-md transition cursor-pointer">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+        </svg>
+        <span>Izvezi tabelu popisa (.xlsx)</span>
+      </button>
+
+      <!-- SEKCIJA 4: Tabelarni pregled spiska i filteri -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-4 border-b border-slate-200 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">Pregled spiska</h3>
+            <span id="filteredCount" class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">0 stavki</span>
+          </div>
+
+          <!-- Filteri po statusu -->
+          <div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+            <button data-status="ALL" onclick="setStatusFilter('ALL')" class="status-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-blue-900 text-white shrink-0 cursor-pointer transition">Svi</button>
+            <button data-status="PENDING" onclick="setStatusFilter('PENDING')" class="status-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0 cursor-pointer transition">Nepotvrđeni</button>
+            <button data-status="CONFIRMED" onclick="setStatusFilter('CONFIRMED')" class="status-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0 cursor-pointer transition">Potvrđeni</button>
+            <button data-status="MODIFIED" onclick="setStatusFilter('MODIFIED')" class="status-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0 cursor-pointer transition">Izmenjeni</button>
+          </div>
+
+          <!-- Izbor lista (Sheet) i kancelarije / pretraga u tabeli -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <select id="sheetFilter" onchange="renderTable()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm outline-none focus:border-blue-600">
+              <option value="ALL">Svi listovi (Sheets)</option>
+            </select>
+            <input id="tableSearchInput" type="text" oninput="renderTable()" placeholder="Filter po nazivu, lokaciji, bar-kodu..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm outline-none focus:border-blue-600" />
+          </div>
+        </div>
+
+        <!-- Lista / Tabela -->
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="bg-slate-50 border-b border-slate-200 text-[11px] uppercase tracking-wider text-slate-500">
+              <tr>
+                <th class="px-4 py-3 font-semibold">Sredstvo / Naziv</th>
+                <th class="px-3 py-3 font-semibold whitespace-nowrap">Bar-kod / Inv. br.</th>
+                <th class="px-3 py-3 font-semibold">Lokacija</th>
+                <th class="px-3 py-3 font-semibold whitespace-nowrap">List</th>
+                <th class="px-4 py-3 font-semibold text-right whitespace-nowrap">Status</th>
+              </tr>
+            </thead>
+            <tbody id="tableBody" class="divide-y divide-slate-100 text-xs sm:text-sm"></tbody>
+          </table>
+        </div>
+
+        <!-- Dugme za prikaz više redova -->
+        <div id="loadMoreWrapper" class="hidden p-3 text-center border-t border-slate-100 bg-slate-50/50">
+          <button onclick="loadMoreRows()" class="text-xs sm:text-sm font-semibold text-blue-800 hover:text-blue-950 px-4 py-2 rounded-lg hover:bg-blue-50 transition cursor-pointer">
+            Prikaži još stavki
+          </button>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- MODAL ZA KAMERU -->
+  <div id="cameraModal" class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-md shadow-2xl overflow-hidden fade-in">
+      <div class="flex items-center justify-between px-4 py-3 bg-slate-900 text-white">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse"></span>
+          <h3 class="text-sm font-bold">Skenirajte bar-kod</h3>
+        </div>
+        <button onclick="stopCameraScanner()" class="p-1.5 rounded-lg hover:bg-white/10 transition cursor-pointer" aria-label="Zatvori kameru">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div class="p-4 bg-black">
+        <div id="reader" class="bg-black min-h-[260px]"></div>
+      </div>
+      <div class="p-4 text-center space-y-2">
+        <p class="text-xs text-slate-600">Usmerite zadnju kameru ka bar-kodu na osnovnom sredstvu.</p>
+        <p id="cameraError" class="text-xs text-red-600 font-medium hidden"></p>
+        <button onclick="stopCameraScanner()" class="w-full py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold rounded-xl text-sm transition cursor-pointer">
+          Zatvori kameru
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ZA POTVRDU BRISANJA -->
+  <div id="resetModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-5 space-y-4 fade-in">
+      <div class="flex items-start gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Obrisati sačuvane podatke?</h3>
+          <p class="text-xs sm:text-sm text-slate-600 mt-1">Ovo će ukloniti trenutno učitanu tabelu i sav progres popisa iz ovog pregledača. Pre brisanja obavezno izvezite tabelu.</p>
+        </div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="closeResetModal()" class="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold rounded-xl text-sm transition cursor-pointer">
+          Otkaži
+        </button>
+        <button onclick="confirmResetData()" class="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-xl text-sm transition cursor-pointer">
+          Obriši sve
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * Globalno stanje aplikacije
+     */
+    const STORAGE_KEY = 'popis_trezor_vranje_v1';
+    
+    let appState = {
+      fileName: '',
+      sheets: [], // Niz objekata: { name, headerRowIndex, preHeaderRows, headers, rows }
+      items: []   // Normalizovani prikaz svih redova za brzu pretragu i filtriranje
+    };
+
+    let currentStatusFilter = 'ALL';
+    let currentVisibleLimit = 40;
+    let activeItemId = null;
+    let isEditMode = false;
+    let html5QrCode = null;
+    let isScanning = false;
+
+    /**
+     * Pomoćna funkcija za zvučni "bip" signal pri uspešnom skeniranju (Web Audio API)
+     */
+    function playBeep(success = true) {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = success ? 'sine' : 'sawtooth';
+        osc.frequency.setValueAtTime(success ? 880 : 220, ctx.currentTime);
+        gain.gain.setValueAtTime(0.15, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + (success ? 0.14 : 0.25));
+      } catch (e) {
+        // Ignoriši ako browser blokira zvuk
+      }
+      if (navigator.vibrate) {
+        navigator.vibrate(success ? 100 : [100, 60, 100]);
+      }
+    }
+
+    /**
+     * Prikaz Toast poruka umesto alert()
+     */
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toastContainer');
+      const div = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        error: 'bg-red-600 text-white',
+        info: 'bg-slate-800 text-white'
+      };
+      div.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold text-center pointer-events-auto fade-in`;
+      div.textContent = message;
+      container.appendChild(div);
+      setTimeout(() => {
+        div.style.opacity = '0';
+        div.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => div.remove(), 250);
+      }, 2800);
+    }
+
+    /**
+     * Normalizacija teksta za poređenje zaglavlja (ćirilica/latinica/velika slova)
+     */
+    function normHeader(val) {
+      return String(val ?? '')
+        .toUpperCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    /**
+     * Normalizacija bar-koda / inventarnog broja (skida vodeće nule i razmake radi pouzdane pretrage)
+     */
+    function normalizeCode(val) {
+      const s = String(val ?? '').trim();
+      if (!s) return '';
+      const stripped = s.replace(/^0+/, '');
+      return stripped === '' ? '0' : stripped;
+    }
+
+    /**
+     * Pronalazi indeks kolone na osnovu liste mogućih naziva zaglavlja
+     */
+    function findColIndex(headers, candidates) {
+      for (const cand of candidates) {
+        const idx = headers.findIndex(h => normHeader(h).includes(cand));
+        if (idx !== -1) return idx;
+      }
+      return -1;
+    }
+
+    /**
+     * Formatiranje trenutnog datuma i vremena (dd.mm.yyyy hh:mm)
+     */
+    function getNowFormatted() {
+      const d = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    /**
+     * Detektuje red zaglavlja na osnovu ključnih reči (БАР-КОД, РЕДНИ БРОЈ, itd.)
+     */
+    function detectHeaderRow(aoa) {
+      const maxCheck = Math.min(aoa.length, 25);
+      for (let i = 0; i < maxCheck; i++) {
+        const row = aoa[i] || [];
+        const joined = row.map(c => normHeader(c)).join(' | ');
+        if (
+          joined.includes('БАР-КОД') ||
+          joined.includes('БАР КОД') ||
+          joined.includes('BAR-KOD') ||
+          joined.includes('BAR KOD') ||
+          joined.includes('РЕДНИ БРОЈ') ||
+          joined.includes('REDNI BROJ')
+        ) {
+          return i;
+        }
+      }
+      // Podrazumevano 7. red (indeks 6) ako postoji, inače 0
+      return aoa.length > 6 ? 6 : 0;
+    }
+
+    /**
+     * Čuva stanje u localStorage
+     */
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        showToast('Upozorenje: Nema dovoljno memorije u pregledaču za čuvanje cele tabele.', 'warning');
+      }
+    }
+
+    /**
+     * Učitava stanje iz localStorage pri pokretanju
+     */
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.sheets) && parsed.sheets.length > 0) {
+          appState = parsed;
+          rebuildItemsIndex();
+          return true;
+        }
+      } catch (e) {
+        console.error('Greška pri učitavanju iz localStorage:', e);
+      }
+      return false;
+    }
+
+    /**
+     * Izvlači normalizovane stavke iz svih listova za brzu pretragu i prikaz
+     */
+    function rebuildItemsIndex() {
+      const items = [];
+      let uidCounter = 1;
+
+      appState.sheets.forEach((sheet, sheetIdx) => {
+        const h = sheet.headers;
+        const colIdx = {
+          barcode: findColIndex(h, ['БАР-КОД', 'БАР КОД', 'BAR-KOD', 'BAR KOD', 'BARKOD']),
+          inv: findColIndex(h, ['ИНВЕНТАРСКИ', 'ИНВНЕТАРСКИ', 'INVENTARSKI', 'ИНВ. БР', 'ИНВ БР']),
+          name: findColIndex(h, ['НАЗИВ ОСНОВНОГ', 'НАЗИВ СРЕДСТВА', 'ОПИС', 'НАЗИВ', 'NAZIV']),
+          locCode: findColIndex(h, ['ШИФРА ЛОКАЦИЈЕ', 'ЛОКАЦИЈА ШИФРА', 'SIFRA LOKACIJE', 'ЛОКАЦИЈА']),
+          locName: findColIndex(h, ['НАЗИВ ЛОКАЦИЈЕ', 'NAZIV LOKACIJE', 'КАНЦЕЛАРИЈА']),
+          serial: findColIndex(h, ['СЕРИЈСКИ', 'SERIJSKI']),
+          konto: findColIndex(h, ['КОНТО', 'KONTO']),
+          qty: findColIndex(h, ['КОЛИЧИНА', 'KOLICINA', 'КОЛ.'])
+        };
+
+        // Ako postoji i "ЛОКАЦИЈА" i "НАЗИВ ЛОКАЦИЈЕ", obezbedi da locCode ne pokupi locName
+        if (colIdx.locCode !== -1 && colIdx.locName !== -1 && colIdx.locCode === colIdx.locName) {
+          const altLoc = h.findIndex((val, idx) => idx !== colIdx.locName && (normHeader(val).includes('ЛОКАЦИЈ') || normHeader(val).includes('LOKACIJ')));
+          if (altLoc !== -1) colIdx.locCode = altLoc;
+        }
+
+        // Indeksi izvoznih kolona (ako već postoje u fajlu)
+        let colConfirmed = h.findIndex(val => normHeader(val) === 'ПОТВРЂЕНО' || normHeader(val) === 'POTVRDJENO');
+        let colDate = h.findIndex(val => normHeader(val) === 'ДАТУМ ПОТВРДЕ' || normHeader(val) === 'DATUM POTVRDE');
+        let colNote = h.findIndex(val => normHeader(val).includes('НАПОМЕНА / ИЗМЕНА') || normHeader(val).includes('НАПОМЕНА / СТАТУС'));
+
+        sheet.colMap = { ...colIdx, colConfirmed, colDate, colNote };
+
+        sheet.rows.forEach((row, rowIdx) => {
+          const getVal = idx => (idx !== -1 && row[idx] !== undefined && row[idx] !== null) ? String(row[idx]).trim() : '';
+          const barcode = getVal(colIdx.barcode);
+          const inv = getVal(colIdx.inv);
+          const name = getVal(colIdx.name);
+
+          // Preskoči potpuno prazne redove
+          if (!barcode && !inv && !name) return;
+
+          const statusVal = colConfirmed !== -1 ? getVal(colConfirmed) : '';
+          const dateVal = colDate !== -1 ? getVal(colDate) : '';
+          const noteVal = colNote !== -1 ? getVal(colNote) : '';
+
+          items.push({
+            id: `${sheetIdx}_${rowIdx}_${uidCounter++}`,
+            sheetIdx,
+            sheetName: sheet.name,
+            rowIdx,
+            barcode,
+            barcodeNorm: normalizeCode(barcode),
+            inv,
+            invNorm: normalizeCode(inv),
+            name: name || '(Bez naziva)',
+            locCode: getVal(colIdx.locCode),
+            locName: getVal(colIdx.locName),
+            serial: getVal(colIdx.serial),
+            konto: getVal(colIdx.konto),
+            qty: getVal(colIdx.qty),
+            status: statusVal, // '', 'ПОТВРЂЕНО', 'ПОТВРЂЕНО (ИЗМЕЊЕНО)'
+            date: dateVal,
+            note: noteVal
+          });
+        });
+      });
+
+      appState.items = items;
+    }
+
+    /**
+     * Obrada učitavanja Excel / CSV fajla
+     */
+    function handleFileUpload(event) {
+      const file = event.target.files?.[0];
+      const errEl = document.getElementById('uploadError');
+      errEl.classList.add('hidden');
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+
+          if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+            throw new Error('Fajl ne sadrži nijedan list (sheet).');
+          }
+
+          const sheets = [];
+          workbook.SheetNames.forEach(sheetName => {
+            const ws = workbook.Sheets[sheetName];
+            const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+            if (!aoa || aoa.length === 0) return;
+
+            const headerRowIndex = detectHeaderRow(aoa);
+            const preHeaderRows = aoa.slice(0, headerRowIndex);
+            const headers = (aoa[headerRowIndex] || []).map(v => String(v ?? '').trim());
+            const rows = aoa.slice(headerRowIndex + 1).map(r => {
+              // Izjednači dužinu reda sa brojem kolona zaglavlja
+              const copy = Array.isArray(r) ? [...r] : [];
+              while (copy.length < headers.length) copy.push('');
+              return copy;
+            });
+
+            sheets.push({
+              name: sheetName,
+              headerRowIndex,
+              preHeaderRows,
+              headers,
+              rows
+            });
+          });
+
+          if (sheets.length === 0) {
+            throw new Error('Nije pronađen sadržaj u tabeli.');
+          }
+
+          appState = {
+            fileName: file.name,
+            sheets,
+            items: []
+          };
+
+          rebuildItemsIndex();
+          saveState();
+          renderApp();
+          showToast(`Uspešno učitano: ${appState.items.length} stavki sa ${sheets.length} listova.`, 'success');
+        } catch (err) {
+          console.error(err);
+          errEl.textContent = 'Greška pri čitanju fajla: ' + (err.message || 'Proverite da li je fajl ispravan Excel/CSV.');
+          errEl.classList.remove('hidden');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+      event.target.value = '';
+    }
+
+    /**
+     * Osvežava prikaz cele aplikacije
+     */
+    function renderApp() {
+      const hasData = appState.sheets && appState.sheets.length > 0;
+      document.getElementById('uploadSection').classList.toggle('hidden', hasData);
+      document.getElementById('dashboardSection').classList.toggle('hidden', !hasData);
+      document.getElementById('btnHeaderExport').classList.toggle('hidden', !hasData);
+      document.getElementById('btnHeaderExport').classList.toggle('inline-flex', hasData);
+
+      if (!hasData) return;
+
+      document.getElementById('loadedFileName').textContent = appState.fileName;
+
+      // Popuni dropdown za listove (Sheets)
+      const sheetSelect = document.getElementById('sheetFilter');
+      const prevSheet = sheetSelect.value;
+      sheetSelect.innerHTML = '<option value="ALL">Svi listovi (Sheets)</option>';
+      appState.sheets.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.name;
+        opt.textContent = s.name;
+        sheetSelect.appendChild(opt);
+      });
+      if ([...sheetSelect.options].some(o => o.value === prevSheet)) {
+        sheetSelect.value = prevSheet;
+      }
+
+      updateStats();
+      renderTable();
+    }
+
+    /**
+     * Ažurira brojače i progress bar
+     */
+    function updateStats() {
+      const total = appState.items.length;
+      let confirmed = 0;
+      let modified = 0;
+
+      appState.items.forEach(it => {
+        if (it.status === 'ПОТВРЂЕНО') confirmed++;
+        else if (it.status === 'ПОТВРЂЕНО (ИЗМЕЊЕНО)') modified++;
+      });
+
+      const done = confirmed + modified;
+      const remaining = Math.max(0, total - done);
+      const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statConfirmed').textContent = confirmed;
+      document.getElementById('statModified').textContent = modified;
+      document.getElementById('statRemaining').textContent = remaining;
+      document.getElementById('statPercent').textContent = `${pct}%`;
+      document.getElementById('progressBar').style.width = `${pct}%`;
+    }
+
+    /**
+     * Pretraga po bar-kodu / inventarnom broju
+     */
+    function searchByBarcode(rawCode) {
+      const query = String(rawCode ?? '').trim();
+      if (!query) return;
+
+      const norm = normalizeCode(query);
+      // Prvo traži tačno poklapanje po bar-kodu ili inventarnom broju (sa i bez vodećih nula)
+      let matches = appState.items.filter(it =>
+        (it.barcode && (it.barcode === query || it.barcodeNorm === norm)) ||
+        (it.inv && (it.inv === query || it.invNorm === norm))
+      );
+
+      // Ako nema tačnog, traži delimično poklapanje
+      if (matches.length === 0) {
+        const lower = query.toLowerCase();
+        matches = appState.items.filter(it =>
+          it.barcode.toLowerCase().includes(lower) ||
+          it.inv.toLowerCase().includes(lower) ||
+          it.serial.toLowerCase().includes(lower)
+        );
+      }
+
+      const container = document.getElementById('resultContainer');
+      container.classList.remove('hidden');
+
+      if (matches.length === 0) {
+        playBeep(false);
+        activeItemId = null;
+        container.innerHTML = `
+          <div class="bg-red-50 border-2 border-red-200 rounded-2xl p-5 text-center space-y-2 fade-in">
+            <div class="w-12 h-12 mx-auto rounded-full bg-red-100 text-red-600 flex items-center justify-center">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </div>
+            <h3 class="text-base font-bold text-red-800">Nije pronađeno na spisku</h3>
+            <p class="text-xs sm:text-sm text-red-700">Kod <span class="font-mono font-bold bg-red-100 px-2 py-0.5 rounded">${escapeHtml(query)}</span> ne postoji ni na jednom listu učitane tabele.</p>
+          </div>
+        `;
+        return;
+      }
+
+      playBeep(true);
+      activeItemId = matches[0].id;
+      isEditMode = false;
+      renderResultCard(matches[0], matches.length > 1 ? matches : null);
+      container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function handleManualSearch(e) {
+      e.preventDefault();
+      const val = document.getElementById('manualBarcodeInput').value;
+      searchByBarcode(val);
+    }
+
+    function clearSearchInput() {
+      const inp = document.getElementById('manualBarcodeInput');
+      inp.value = '';
+      inp.focus();
+    }
+
+    /**
+     * Prikazuje karticu pronađenog osnovnog sredstva sa dugmadima POTVRDI i IZMENI
+     */
+    function renderResultCard(item, multipleMatches = null) {
+      const container = document.getElementById('resultContainer');
+      const isRashod = item.sheetName.toUpperCase().includes('RASHOD') || item.sheetName.toUpperCase().includes('РАСХОД');
+
+      let statusBadge = `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">Nepotvrđeno</span>`;
+      if (item.status === 'ПОТВРЂЕНО') {
+        statusBadge = `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">✓ ПОТВРЂЕНО</span>`;
+      } else if (item.status === 'ПОТВРЂЕНО (ИЗМЕЊЕНО)') {
+        statusBadge = `<span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800">✎ ИЗМЕЊЕНО</span>`;
+      }
+
+      const multiHtml = multipleMatches ? `
+        <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5 text-xs text-blue-900">
+          <p class="font-semibold mb-1.5">Pronađeno više stavki (${multipleMatches.length}):</p>
+          <div class="flex flex-wrap gap-1.5">
+            ${multipleMatches.map(m => `
+              <button onclick="selectItemById('${m.id}')" class="px-2.5 py-1 rounded-lg font-medium border cursor-pointer transition ${m.id === item.id ? 'bg-blue-900 text-white border-blue-900' : 'bg-white text-blue-900 border-blue-300 hover:bg-blue-100'}">
+                ${escapeHtml(m.sheetName)} · ${escapeHtml(m.barcode || m.inv)}
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      const rashodWarning = isRashod ? `
+        <div class="bg-red-600 text-white rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-2 shadow-sm">
+          <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+          <span>PAŽNJA: Ovo sredstvo se nalazi na listu "${escapeHtml(item.sheetName)}" (RASHOD)!</span>
+        </div>
+      ` : '';
+
+      if (!isEditMode) {
+        container.innerHTML = `
+          <div class="bg-white border-2 ${isRashod ? 'border-red-400' : item.status ? 'border-emerald-400' : 'border-blue-400'} rounded-2xl shadow-md p-4 sm:p-5 space-y-4 fade-in">
+            ${multiHtml}
+            ${rashodWarning}
+
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-900 text-white">
+                    List: ${escapeHtml(item.sheetName)}
+                  </span>
+                  ${statusBadge}
+                </div>
+                <h3 class="text-base sm:text-lg font-extrabold text-slate-900 leading-snug">${escapeHtml(item.name)}</h3>
+              </div>
+              <button onclick="closeResultCard()" class="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer" title="Zatvori">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <!-- Podaci iz tabele -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs sm:text-sm">
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/70">
+                <p class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Bar-kod</p>
+                <p class="font-mono font-bold text-slate-900 mt-0.5">${escapeHtml(item.barcode || '—')}</p>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/70">
+                <p class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Inventarski broj</p>
+                <p class="font-mono font-bold text-slate-900 mt-0.5">${escapeHtml(item.inv || '—')}</p>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/70 col-span-2 sm:col-span-1">
+                <p class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Serijski broj</p>
+                <p class="font-semibold text-slate-900 mt-0.5 break-all">${escapeHtml(item.serial || '—')}</p>
+              </div>
+              <div class="bg-blue-50/70 rounded-xl p-2.5 border border-blue-200/70 col-span-2">
+                <p class="text-[10px] uppercase tracking-wider text-blue-700 font-semibold">Naziv lokacije</p>
+                <p class="font-bold text-blue-950 mt-0.5">${escapeHtml(item.locName || '—')}</p>
+              </div>
+              <div class="bg-blue-50/70 rounded-xl p-2.5 border border-blue-200/70">
+                <p class="text-[10px] uppercase tracking-wider text-blue-700 font-semibold">Šifra lokacije</p>
+                <p class="font-bold text-blue-950 mt-0.5">${escapeHtml(item.locCode || '—')}</p>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/70">
+                <p class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Konto</p>
+                <p class="font-semibold text-slate-900 mt-0.5">${escapeHtml(item.konto || '—')}</p>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-200/70">
+                <p class="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Količina</p>
+                <p class="font-semibold text-slate-900 mt-0.5">${escapeHtml(item.qty || '—')}</p>
+              </div>
+            </div>
+
+            ${item.note || item.date ? `
+              <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 space-y-0.5">
+                ${item.date ? `<p><span class="font-bold">Datum potvrde:</span> ${escapeHtml(item.date)}</p>` : ''}
+                ${item.note ? `<p><span class="font-bold">Napomena / Izmena:</span> ${escapeHtml(item.note)}</p>` : ''}
+              </div>
+            ` : ''}
+
+            <!-- Glavna dugmad: POTVRDI i IZMENI -->
+            <div class="grid grid-cols-2 gap-3 pt-1">
+              <button onclick="confirmItem('${item.id}')" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-sm sm:text-base py-3.5 rounded-xl shadow transition cursor-pointer">
+                ✓ POTVRDI
+              </button>
+              <button onclick="enterEditMode('${item.id}')" class="bg-amber-500 hover:bg-amber-400 active:scale-95 text-white font-bold text-sm sm:text-base py-3.5 rounded-xl shadow transition cursor-pointer">
+                ✎ IZMENI
+              </button>
+            </div>
+          </div>
+        `;
+      } else {
+        // Režim izmene
+        container.innerHTML = `
+          <div class="bg-white border-2 border-amber-400 rounded-2xl shadow-md p-4 sm:p-5 space-y-4 fade-in">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-extrabold text-amber-800">Izmena podataka za: ${escapeHtml(item.barcode || item.inv)}</h3>
+              <span class="text-xs font-semibold text-slate-500">${escapeHtml(item.sheetName)}</span>
+            </div>
+            <p class="text-xs text-slate-600 -mt-2">${escapeHtml(item.name)}</p>
+
+            <form onsubmit="saveItemEdit(event, '${item.id}')" class="space-y-3">
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Naziv lokacije</label>
+                <input id="editLocName" type="text" value="${escapeAttr(item.locName)}" class="w-full bg-slate-50 border border-slate-300 focus:border-amber-500 rounded-xl px-3 py-2.5 text-sm outline-none" />
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Šifra lokacije</label>
+                  <input id="editLocCode" type="text" value="${escapeAttr(item.locCode)}" class="w-full bg-slate-50 border border-slate-300 focus:border-amber-500 rounded-xl px-3 py-2.5 text-sm outline-none" />
+                </div>
+                <div>
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Količina</label>
+                  <input id="editQty" type="text" value="${escapeAttr(item.qty)}" class="w-full bg-slate-50 border border-slate-300 focus:border-amber-500 rounded-xl px-3 py-2.5 text-sm outline-none" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Serijski broj</label>
+                <input id="editSerial" type="text" value="${escapeAttr(item.serial)}" class="w-full bg-slate-50 border border-slate-300 focus:border-amber-500 rounded-xl px-3 py-2.5 text-sm outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs font-bold text-slate-700 mb-1">Napomena / Status izmene</label>
+                <textarea id="editNote" rows="2" placeholder="npr. Prebačeno iz kancelarije 12, oštećeno..." class="w-full bg-slate-50 border border-slate-300 focus:border-amber-500 rounded-xl px-3 py-2 text-sm outline-none">${escapeHtml(item.note)}</textarea>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3 pt-1">
+                <button type="button" onclick="cancelEditMode('${item.id}')" class="bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-sm py-3 rounded-xl transition cursor-pointer">
+                  Otkaži
+                </button>
+                <button type="submit" class="bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-sm py-3 rounded-xl shadow transition cursor-pointer">
+                  ✓ POTVRDI IZMENU
+                </button>
+              </div>
+            </form>
+          </div>
+        `;
+      }
+    }
+
+    function selectItemById(id) {
+      const item = appState.items.find(i => i.id === id);
+      if (!item) return;
+      activeItemId = item.id;
+      isEditMode = false;
+      renderResultCard(item);
+    }
+
+    function closeResultCard() {
+      document.getElementById('resultContainer').classList.add('hidden');
+      activeItemId = null;
+      isEditMode = false;
+    }
+
+    /**
+     * Osigurava da list ima izvozne kolone na kraju
+     */
+    function ensureExportColumns(sheet) {
+      if (sheet.colMap.colConfirmed === -1) {
+        sheet.headers.push('ПОТВРЂЕНО');
+        sheet.colMap.colConfirmed = sheet.headers.length - 1;
+        sheet.rows.forEach(r => r.push(''));
+      }
+      if (sheet.colMap.colDate === -1) {
+        sheet.headers.push('ДАТУМ ПОТВРДЕ');
+        sheet.colMap.colDate = sheet.headers.length - 1;
+        sheet.rows.forEach(r => r.push(''));
+      }
+      if (sheet.colMap.colNote === -1) {
+        sheet.headers.push('НАПОМЕНА / ИЗМЕНА');
+        sheet.colMap.colNote = sheet.headers.length - 1;
+        sheet.rows.forEach(r => r.push(''));
+      }
+    }
+
+    /**
+     * Potvrda stavke bez izmene
+     */
+    function confirmItem(id) {
+      const item = appState.items.find(i => i.id === id);
+      if (!item) return;
+      const sheet = appState.sheets[item.sheetIdx];
+      ensureExportColumns(sheet);
+
+      const now = getNowFormatted();
+      item.status = 'ПОТВРЂЕНО';
+      item.date = now;
+
+      const row = sheet.rows[item.rowIdx];
+      row[sheet.colMap.colConfirmed] = 'ПОТВРЂЕНО';
+      row[sheet.colMap.colDate] = now;
+      if (item.note) {
+        row[sheet.colMap.colNote] = item.note;
+      }
+
+      saveState();
+      updateStats();
+      renderTable();
+      renderResultCard(item);
+      showToast(`Potvrđeno: ${item.barcode || item.inv} (${item.sheetName})`, 'success');
+    }
+
+    function enterEditMode(id) {
+      const item = appState.items.find(i => i.id === id);
+      if (!item) return;
+      isEditMode = true;
+      renderResultCard(item);
+    }
+
+    function cancelEditMode(id) {
+      const item = appState.items.find(i => i.id === id);
+      if (!item) return;
+      isEditMode = false;
+      renderResultCard(item);
+    }
+
+    /**
+     * Čuvanje izmene i beleženje originalnih vrednosti u napomeni
+     */
+    function saveItemEdit(e, id) {
+      e.preventDefault();
+      const item = appState.items.find(i => i.id === id);
+      if (!item) return;
+
+      const newLocName = document.getElementById('editLocName').value.trim();
+      const newLocCode = document.getElementById('editLocCode').value.trim();
+      const newQty = document.getElementById('editQty').value.trim();
+      const newSerial = document.getElementById('editSerial').value.trim();
+      const userNote = document.getElementById('editNote').value.trim();
+
+      const changes = [];
+      if (newLocName !== item.locName) changes.push(`Lokacija: "${item.locName}" → "${newLocName}"`);
+      if (newLocCode !== item.locCode) changes.push(`Šifra lok.: "${item.locCode}" → "${newLocCode}"`);
+      if (newQty !== item.qty) changes.push(`Količina: "${item.qty}" → "${newQty}"`);
+      if (newSerial !== item.serial) changes.push(`Serijski br.: "${item.serial}" → "${newSerial}"`);
+
+      const finalNoteParts = [];
+      if (userNote) finalNoteParts.push(userNote);
+      if (changes.length > 0) finalNoteParts.push(`[${changes.join('; ')}]`);
+      const finalNote = finalNoteParts.join(' ');
+
+      const sheet = appState.sheets[item.sheetIdx];
+      ensureExportColumns(sheet);
+      const row = sheet.rows[item.rowIdx];
+
+      if (sheet.colMap.locName !== -1) row[sheet.colMap.locName] = newLocName;
+      if (sheet.colMap.locCode !== -1) row[sheet.colMap.locCode] = newLocCode;
+      if (sheet.colMap.qty !== -1) row[sheet.colMap.qty] = newQty;
+      if (sheet.colMap.serial !== -1) row[sheet.colMap.serial] = newSerial;
+
+      const now = getNowFormatted();
+      item.locName = newLocName;
+      item.locCode = newLocCode;
+      item.qty = newQty;
+      item.serial = newSerial;
+      item.status = 'ПОТВРЂЕНО (ИЗМЕЊЕНО)';
+      item.date = now;
+      item.note = finalNote;
+
+      row[sheet.colMap.colConfirmed] = 'ПОТВРЂЕНО (ИЗМЕЊЕНО)';
+      row[sheet.colMap.colDate] = now;
+      row[sheet.colMap.colNote] = finalNote;
+
+      isEditMode = false;
+      saveState();
+      updateStats();
+      renderTable();
+      renderResultCard(item);
+      showToast(`Izmena sačuvana i potvrđena: ${item.barcode || item.inv}`, 'warning');
+    }
+
+    /**
+     * Filteri i tabelarni prikaz
+     */
+    function setStatusFilter(status) {
+      currentStatusFilter = status;
+      currentVisibleLimit = 40;
+      document.querySelectorAll('.status-filter-btn').forEach(btn => {
+        if (btn.dataset.status === status) {
+          btn.className = 'status-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-blue-900 text-white shrink-0 cursor-pointer transition';
+        } else {
+          btn.className = 'status-filter-btn px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 shrink-0 cursor-pointer transition';
+        }
+      });
+      renderTable();
+    }
+
+    function getFilteredItems() {
+      const sheetVal = document.getElementById('sheetFilter').value;
+      const searchVal = document.getElementById('tableSearchInput').value.trim().toLowerCase();
+
+      return appState.items.filter(it => {
+        if (sheetVal !== 'ALL' && it.sheetName !== sheetVal) return false;
+        if (currentStatusFilter === 'PENDING' && it.status !== '') return false;
+        if (currentStatusFilter === 'CONFIRMED' && it.status !== 'ПОТВРЂЕНО') return false;
+        if (currentStatusFilter === 'MODIFIED' && it.status !== 'ПОТВРЂЕНО (ИЗМЕЊЕНО)') return false;
+        if (searchVal) {
+          const hay = `${it.name} ${it.barcode} ${it.inv} ${it.locName} ${it.locCode} ${it.serial}`.toLowerCase();
+          if (!hay.includes(searchVal)) return false;
+        }
+        return true;
+      });
+    }
+
+    function renderTable() {
+      const filtered = getFilteredItems();
+      document.getElementById('filteredCount').textContent = `${filtered.length} stavki`;
+      const tbody = document.getElementById('tableBody');
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400 text-sm">Nema stavki koje odgovaraju izabranim filterima.</td></tr>`;
+        document.getElementById('loadMoreWrapper').classList.add('hidden');
+        return;
+      }
+
+      const slice = filtered.slice(0, currentVisibleLimit);
+      tbody.innerHTML = slice.map(it => {
+        let badge = `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-500">Čeka</span>`;
+        if (it.status === 'ПОТВРЂЕНО') {
+          badge = `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-700">✓ Potvrđeno</span>`;
+        } else if (it.status === 'ПОТВРЂЕНО (ИЗМЕЊЕНО)') {
+          badge = `<span class="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">✎ Izmenjeno</span>`;
+        }
+
+        return `
+          <tr onclick="openItemFromTable('${it.id}')" class="hover:bg-blue-50/60 active:bg-blue-100/60 cursor-pointer transition">
+            <td class="px-4 py-3 font-medium text-slate-900 max-w-[220px] truncate">${escapeHtml(it.name)}</td>
+            <td class="px-3 py-3 font-mono text-xs text-slate-700 whitespace-nowrap">${escapeHtml(it.barcode || it.inv || '—')}</td>
+            <td class="px-3 py-3 text-slate-600 max-w-[180px] truncate">${escapeHtml(it.locName || it.locCode || '—')}</td>
+            <td class="px-3 py-3 text-xs text-slate-500 whitespace-nowrap">${escapeHtml(it.sheetName)}</td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">${badge}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('loadMoreWrapper').classList.toggle('hidden', filtered.length <= currentVisibleLimit);
+    }
+
+    function loadMoreRows() {
+      currentVisibleLimit += 50;
+      renderTable();
+    }
+
+    function openItemFromTable(id) {
+      const item = appState.items.find(i => i.id === id);
+      if (!item) return;
+      activeItemId = item.id;
+      isEditMode = false;
+      const container = document.getElementById('resultContainer');
+      container.classList.remove('hidden');
+      renderResultCard(item);
+      container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    /**
+     * Izvoz novokreirane tabele popisa (.xlsx) sa istim rasporedom listova i zaglavlja
+     */
+    function exportToExcel() {
+      if (!appState.sheets || appState.sheets.length === 0) {
+        showToast('Nema učitanih podataka za izvoz.', 'warning');
+        return;
+      }
+
+      try {
+        const wb = XLSX.utils.book_new();
+        appState.sheets.forEach(sheet => {
+          ensureExportColumns(sheet);
+          const aoa = [
+            ...sheet.preHeaderRows,
+            sheet.headers,
+            ...sheet.rows
+          ];
+          const ws = XLSX.utils.aoa_to_sheet(aoa);
+          // Excel ograničava ime lista na 31 karakter
+          const safeName = sheet.name.slice(0, 31);
+          XLSX.utils.book_append_sheet(wb, ws, safeName);
+        });
+
+        const baseName = appState.fileName.replace(/\.(xlsx|xls|csv)$/i, '') || '008_VRANJE';
+        const exportName = `Popis_izvezeno_${baseName}.xlsx`;
+        XLSX.writeFile(wb, exportName);
+        showToast(`Izvezeno: ${exportName}`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Greška pri izvozu Excel fajla.', 'error');
+      }
+    }
+
+    /**
+     * Skeniranje bar-koda kamerom telefona (html5-qrcode)
+     */
+    function startCameraScanner() {
+      const modal = document.getElementById('cameraModal');
+      const errEl = document.getElementById('cameraError');
+      errEl.classList.add('hidden');
+      modal.classList.remove('hidden');
+
+      if (!html5QrCode) {
+        html5QrCode = new Html5Qrcode('reader');
+      }
+
+      const config = {
+        fps: 10,
+        qrbox: { width: 260, height: 140 },
+        aspectRatio: 1.333
+      };
+
+      isScanning = true;
+      html5QrCode.start(
+        { facingMode: 'environment' },
+        config,
+        (decodedText) => {
+          if (!isScanning) return;
+          isScanning = false;
+          stopCameraScanner();
+          document.getElementById('manualBarcodeInput').value = decodedText;
+          searchByBarcode(decodedText);
+        },
+        () => {
+          // Tiho ignoriši frejmove bez bar-koda
+        }
+      ).catch(err => {
+        console.error('Kamera greška:', err);
+        errEl.textContent = 'Nije moguće pokrenuti kameru. Proverite dozvole za kameru u pregledaču (potreban je HTTPS ili localhost).';
+        errEl.classList.remove('hidden');
+      });
+    }
+
+    function stopCameraScanner() {
+      const modal = document.getElementById('cameraModal');
+      modal.classList.add('hidden');
+      if (html5QrCode) {
+        try {
+          html5QrCode.stop().catch(() => {});
+        } catch (e) {}
+      }
+      isScanning = false;
+    }
+
+    /**
+     * Modal za brisanje / novi popis
+     */
+    function openResetModal() {
+      document.getElementById('resetModal').classList.remove('hidden');
+    }
+
+    function closeResetModal() {
+      document.getElementById('resetModal').classList.add('hidden');
+    }
+
+    function confirmResetData() {
+      localStorage.removeItem(STORAGE_KEY);
+      appState = { fileName: '', sheets: [], items: [] };
+      activeItemId = null;
+      isEditMode = false;
+      document.getElementById('resultContainer').classList.add('hidden');
+      document.getElementById('manualBarcodeInput').value = '';
+      closeResetModal();
+      renderApp();
+      showToast('Svi sačuvani podaci su obrisani.', 'info');
+    }
+
+    /**
+     * Sigurno enkodovanje HTML-a
+     */
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function escapeAttr(str) {
+      return escapeHtml(str);
+    }
+
+    /**
+     * Inicijalizacija pri učitavanju stranice
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      if (loadState()) {
+        renderApp();
+        showToast('Prethodni popis je uspešno učitan iz memorije.', 'info');
+      }
+    });
+  </script>
+</body>
+</html>
